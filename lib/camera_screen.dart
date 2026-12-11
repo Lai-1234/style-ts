@@ -40,6 +40,7 @@ class _CameraScreenState extends State<CameraScreen>
   bool _foreground = true;
   bool _opening = true;
   bool _capturing = false;
+  int _request = 0;
   Future<void> _cameraWork = Future.value();
 
   @override
@@ -66,18 +67,20 @@ class _CameraScreenState extends State<CameraScreen>
   }
 
   void _start(int index) {
+    final request = ++_request;
+    bool isCurrent() => mounted && _foreground && request == _request;
     _release();
     setState(() {
       _opening = true;
       _error = null;
     });
     _queue(() async {
-      if (!mounted || !_foreground) return;
+      if (!isCurrent()) return;
       CameraController? controller;
       try {
         if (_cameras.isEmpty) {
           _cameras = await availableCameras();
-          if (!mounted || !_foreground) return;
+          if (!isCurrent()) return;
           if (_cameras.isEmpty) {
             setState(() => _error = 'No camera found on this device.');
             return;
@@ -87,6 +90,7 @@ class _CameraScreenState extends State<CameraScreen>
           );
           if (back >= 0) index = back;
         }
+        _index = index;
         controller = CameraController(
           _cameras[index],
           ResolutionPreset.high,
@@ -94,17 +98,16 @@ class _CameraScreenState extends State<CameraScreen>
           imageFormatGroup: ImageFormatGroup.jpeg,
         );
         await controller.initialize();
-        if (!mounted || !_foreground) return;
+        if (!isCurrent()) return;
         _controller = controller;
-        _index = index;
         controller = null;
       } on CameraException catch (error) {
-        if (!mounted || !_foreground) return;
+        if (!isCurrent()) return;
         _error = error.code.startsWith('CameraAccessDenied')
             ? 'Camera permission was denied. Allow it in Settings > Apps.'
             : 'Could not open the camera. Try again.';
       } finally {
-        if (mounted && _foreground) setState(() => _opening = false);
+        if (isCurrent()) setState(() => _opening = false);
         await controller?.dispose();
       }
     });
